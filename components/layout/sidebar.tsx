@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  BarChart3,
+  BrainCircuit,
   LayoutDashboard,
   Menu,
   Package,
@@ -37,6 +39,11 @@ const posNav: NavItem[] = [
     href: "/expenses",
     icon: <Receipt className="h-5 w-5" />,
   },
+  {
+    label: "Jurnal SAK",
+    href: "/journal",
+    icon: <BrainCircuit className="h-5 w-5" />,
+  },
 ];
 
 const dashboardNav: NavItem[] = [
@@ -44,6 +51,11 @@ const dashboardNav: NavItem[] = [
     label: "Dashboard",
     href: "/overview",
     icon: <LayoutDashboard className="h-5 w-5" />,
+  },
+  {
+    label: "Virtual CFO",
+    href: "/virtual-cfo",
+    icon: <BarChart3 className="h-5 w-5" />,
   },
 ];
 

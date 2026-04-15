@@ -125,3 +125,74 @@ export const PRODUCT_CATEGORIES = [
 ] as const;
 
 export const PAYMENT_METHODS = ["Cash", "Transfer", "QRIS"] as const;
+
+// ============================================================
+// JOURNAL / EXPERT SYSTEM (SAK EMKM) TYPES
+// ============================================================
+
+/** Arah transaksi — pilihan utama pada Smart Form */
+export type TransactionDirection = "income" | "expense" | "return";
+
+/** Sub-kategori untuk arah "Uang Masuk" */
+export type IncomeSource =
+  | "penjualan_barang"
+  | "penjualan_jasa"
+  | "pelunasan_kasbon"
+  | "titipan_dp"
+  | "modal_pemilik"
+  | "pinjaman_bank"
+  | "lainnya";
+
+/** Sub-kategori untuk arah "Uang Keluar" */
+export type ExpensePurpose =
+  | "beli_stok"
+  | "operasional"
+  | "beli_aset"
+  | "prive"
+  | "lainnya";
+
+/** Sub-kategori untuk arah "Retur / Batal" */
+export type ReturnType = "retur_penjualan";
+
+/** Payload dari Smart Form yang dikirim ke server action */
+export type SmartFormPayload = {
+  direction: TransactionDirection;
+  subCategory: IncomeSource | ExpensePurpose | ReturnType | string;
+  amount: number;
+  notes?: string;
+  journalDate: string;
+};
+
+/** Satu baris jurnal (debit atau kredit) */
+export type JournalLine = {
+  account: string;        // Nama akun (misal: "Kas", "Pendapatan Usaha")
+  type: "debit" | "credit";
+  amount: number;
+};
+
+/** Hasil klasifikasi Forward Chaining */
+export type JournalClassification = {
+  label: string;           // Label SAK EMKM (misal: "Pendapatan Usaha")
+  debitAccount: string;
+  creditAccount: string;
+  triggerHpp: boolean;     // apakah perlu catat HPP otomatis
+  triggerStockRevert: boolean; // apakah perlu balik stok otomatis
+  lines: JournalLine[];    // semua baris jurnal (termasuk trigger)
+};
+
+/** Data jurnal tersimpan di database */
+export type JournalEntry = {
+  id: string;
+  user_id: string;
+  direction: TransactionDirection;
+  sub_category: string;
+  description: string | null;
+  amount: number;
+  classification_label: string;
+  debit_account: string;
+  credit_account: string;
+  trigger_hpp: boolean;
+  trigger_stock_revert: boolean;
+  journal_date: string;
+  created_at: string;
+};
