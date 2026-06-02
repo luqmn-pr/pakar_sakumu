@@ -22,7 +22,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { runCFOAnalysis } from "@/app/actions/cfo";
 import type { CFOFinancialSnapshot } from "@/app/actions/cfo";
 import type { CFODiagnosis } from "@/lib/expert-system/cfo-engine";
 import {
@@ -48,25 +47,37 @@ export function VirtualCFODashboard({
 }: Readonly<VirtualCFODashboardProps>) {
   const [isPending, startTransition] = useTransition();
 
-  // Fakta Kualitatif — input manajer
-  const [kondisiStok, setKondisiStok] = useState<"slow" | "fast" | null>(null);
-  const [rencanaEkspansi, setRencanaEkspansi] = useState<boolean | null>(null);
+  // Fakta Kualitatif — input manajer via NLP
+  const [userText, setUserText] = useState("");
+  const [nlpDetails, setNlpDetails] = useState<any>(null);
 
   // Hasil diagnosis
   const [diagnosis, setDiagnosis] = useState<CFODiagnosis | null>(null);
 
-  const canAnalyze = kondisiStok !== null && rencanaEkspansi !== null;
+  const canAnalyze = userText.trim().length > 5;
 
   function handleAnalyze() {
     if (!canAnalyze) return;
 
     startTransition(async () => {
       try {
-        const result = await runCFOAnalysis({
-          kondisiStok: kondisiStok!,
-          rencanaEkspansi: rencanaEkspansi!,
+        const res = await fetch("/api/cfo/analyze-nlp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userText: userText,
+            totalKas: snapshot.totalKas,
+            totalHutang: snapshot.totalHutang,
+            trendLaba: snapshot.trendLaba,
+          }),
         });
-        setDiagnosis(result);
+
+        if (!res.ok) throw new Error("Gagal mengambil data");
+        const data = await res.json();
+
+        setDiagnosis(data.diagnosis);
+        setNlpDetails(data.nlpDetails);
+
         // scroll ke hasil
         setTimeout(() => {
           document
@@ -81,8 +92,8 @@ export function VirtualCFODashboard({
 
   function handleReset() {
     setDiagnosis(null);
-    setKondisiStok(null);
-    setRencanaEkspansi(null);
+    setNlpDetails(null);
+    setUserText("");
     document
       .getElementById("cfo-top")
       ?.scrollIntoView({ behavior: "smooth" });
@@ -231,65 +242,24 @@ export function VirtualCFODashboard({
           </Badge>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {/* Pertanyaan 1: Kondisi Stok */}
-          <QuestionCard
-            questionNumber="Q1"
-            question="Bagaimana kondisi perputaran stok di gudang saat ini?"
-            factCodes="F5 / F6"
-          >
-            <RadioOption
-              id="stok-slow"
-              selected={kondisiStok === "slow"}
-              onClick={() => setKondisiStok("slow")}
-              label="Banyak stok menumpuk / lambat terjual"
-              subLabel="Slow Moving"
-              factCode="F5"
-              color="amber"
-            />
-            <RadioOption
-              id="stok-fast"
-              selected={kondisiStok === "fast"}
-              onClick={() => setKondisiStok("fast")}
-              label="Perputaran cepat / barang cepat habis"
-              subLabel="Fast Moving"
-              factCode="F6"
-              color="emerald"
-            />
-          </QuestionCard>
-
-          {/* Pertanyaan 2: Rencana Ekspansi */}
-          <QuestionCard
-            questionNumber="Q2"
-            question="Apakah ada rencana pembelian aset mahal atau ekspansi bulan depan?"
-            factCodes="F7 / F8"
-          >
-            <RadioOption
-              id="ekspansi-ya"
-              selected={rencanaEkspansi === true}
-              onClick={() => setRencanaEkspansi(true)}
-              label="Ya, ada rencana ekspansi"
-              subLabel="Beli aset / buka cabang / ambil kredit"
-              factCode="F7"
-              color="blue"
-            />
-            <RadioOption
-              id="ekspansi-tidak"
-              selected={rencanaEkspansi === false}
-              onClick={() => setRencanaEkspansi(false)}
-              label="Tidak ada rencana ekspansi"
-              subLabel="Operasional bisnis seperti biasa"
-              factCode="F8"
-              color="emerald"
-            />
-          </QuestionCard>
+        <div className="rounded-xl border bg-card p-5 space-y-4">
+          <p className="text-sm font-medium leading-snug">
+            Ceritakan kondisi bisnis Anda saat ini. (Misal: Apakah stok barang menumpuk atau cepat habis? Apakah ada rencana buka cabang baru?)
+          </p>
+          <textarea
+            className="min-h-[100px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            placeholder="Ketik di sini seperti sedang ngobrol..."
+            value={userText}
+            onChange={(e) => setUserText(e.target.value)}
+            disabled={isPending}
+          />
         </div>
 
         {/* Tombol Analisis */}
         <div className="flex items-center justify-end gap-3 pt-2">
           {!canAnalyze && (
             <p className="text-xs text-muted-foreground">
-              Jawab kedua pertanyaan di atas untuk mengaktifkan analisis
+              Ketikkan kondisi bisnis Anda untuk memulai analisis (min. 5 karakter)
             </p>
           )}
           <Button
@@ -422,26 +392,60 @@ export function VirtualCFODashboard({
             </div>
           </div>
 
-          {/* Fakta yang terpicu (Transparency) */}
+          {/* Fakta yang terpicu & Transparansi NLP */}
           {diagnosis.triggeredFacts.length > 0 && (
-            <div className="rounded-lg border p-4 space-y-2">
-              <div className="flex items-center gap-1.5">
-                <BrainCircuit className="h-3.5 w-3.5 text-muted-foreground" />
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Fakta yang memicu diagnosis (Forward Chaining)
-                </p>
+            <div className="rounded-lg border p-4 space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5">
+                  <BrainCircuit className="h-3.5 w-3.5 text-muted-foreground" />
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                    Fakta yang memicu diagnosis (Forward Chaining)
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {diagnosis.triggeredFacts.map((fact) => (
+                    <Badge
+                      key={fact}
+                      variant="outline"
+                      className="text-xs font-mono"
+                    >
+                      ✓ {fact}
+                    </Badge>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {diagnosis.triggeredFacts.map((fact) => (
-                  <Badge
-                    key={fact}
-                    variant="outline"
-                    className="text-xs font-mono"
-                  >
-                    ✓ {fact}
-                  </Badge>
-                ))}
-              </div>
+
+              {nlpDetails && (
+                <div className="space-y-2 border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                    Proses Analisis Bahasa Alami (NLP)
+                  </p>
+                  <div className="grid gap-2 text-xs">
+                    <div className="flex items-start gap-2">
+                      <span className="font-mono text-muted-foreground w-16">Tokens:</span>
+                      <span className="font-mono">{JSON.stringify(nlpDetails.tokens)}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-mono text-muted-foreground w-16">No StopW:</span>
+                      <span className="font-mono">{JSON.stringify(nlpDetails.tokensWithoutStopwords)}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-mono text-muted-foreground w-16">Phrases:</span>
+                      <span className="font-mono">{JSON.stringify(nlpDetails.phrases)}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-mono text-muted-foreground w-16">Stemmed:</span>
+                      <span className="font-mono">{JSON.stringify(nlpDetails.stemmedTokens)}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <span className="font-mono text-muted-foreground w-16">Hasil:</span>
+                      <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                        Stok={nlpDetails.kondisiStok}, Ekspansi={String(nlpDetails.rencanaEkspansi)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -524,115 +528,4 @@ function AutoFactCard({
   );
 }
 
-// ----------------------------------------------------------------
-// Sub-komponen: Question Card (Bagian B)
-// ----------------------------------------------------------------
-function QuestionCard({
-  questionNumber,
-  question,
-  factCodes,
-  children,
-}: {
-  questionNumber: string;
-  question: string;
-  factCodes: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-xl border bg-card p-5 space-y-4">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <Badge variant="secondary" className="font-mono text-xs">
-            {questionNumber}
-          </Badge>
-          <Badge variant="outline" className="font-mono text-[10px] text-muted-foreground">
-            Fakta {factCodes}
-          </Badge>
-        </div>
-        <p className="text-sm font-medium leading-snug">{question}</p>
-      </div>
-      <div className="space-y-2">{children}</div>
-    </div>
-  );
-}
-
-// ----------------------------------------------------------------
-// Sub-komponen: Radio Option
-// ----------------------------------------------------------------
-const OPTION_COLORS = {
-  amber: {
-    selected: "border-amber-500 bg-amber-500/5",
-    indicator: "border-amber-500 bg-amber-500",
-    badge: "bg-amber-500/10 text-amber-700 border-amber-500/20",
-  },
-  emerald: {
-    selected: "border-emerald-500 bg-emerald-500/5",
-    indicator: "border-emerald-500 bg-emerald-500",
-    badge: "bg-emerald-500/10 text-emerald-700 border-emerald-500/20",
-  },
-  blue: {
-    selected: "border-blue-500 bg-blue-500/5",
-    indicator: "border-blue-500 bg-blue-500",
-    badge: "bg-blue-500/10 text-blue-700 border-blue-500/20",
-  },
-};
-
-function RadioOption({
-  id,
-  selected,
-  onClick,
-  label,
-  subLabel,
-  factCode,
-  color,
-}: {
-  id: string;
-  selected: boolean;
-  onClick: () => void;
-  label: string;
-  subLabel: string;
-  factCode: string;
-  color: "amber" | "emerald" | "blue";
-}) {
-  const colors = OPTION_COLORS[color];
-
-  return (
-    <button
-      type="button"
-      id={id}
-      onClick={onClick}
-      className={cn(
-        "flex w-full items-center gap-3 rounded-lg border p-3 text-left text-sm transition-all duration-150 hover:bg-accent",
-        selected ? colors.selected : "border-border"
-      )}
-    >
-      {/* Radio indicator */}
-      <span
-        className={cn(
-          "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-          selected ? colors.indicator : "border-muted-foreground"
-        )}
-      >
-        {selected && (
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
-        )}
-      </span>
-
-      {/* Label */}
-      <span className="flex-1">
-        <span className="block font-medium leading-snug">{label}</span>
-        <span className="text-xs text-muted-foreground">{subLabel}</span>
-      </span>
-
-      {/* Fact badge */}
-      <Badge
-        className={cn(
-          "shrink-0 font-mono text-[10px]",
-          selected ? colors.badge : "bg-muted text-muted-foreground border-border"
-        )}
-      >
-        {factCode}
-      </Badge>
-    </button>
-  );
-}
+// Removed Sub-components QuestionCard and RadioOption since they are no longer used
