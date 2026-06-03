@@ -414,13 +414,16 @@ export function VirtualCFODashboard({
                   ))}
                 </div>
               </div>
-
-              {nlpDetails && (
+              {nlpDetails && (
                 <div className="space-y-2 border-t pt-3">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                     Proses Analisis Bahasa Alami (NLP)
                   </p>
                   <div className="grid gap-2 text-xs">
+                    <div className="flex items-start gap-2">
+                      <span className="font-mono text-muted-foreground w-16">CaseFold:</span>
+                      <span className="font-mono">{nlpDetails.caseFoldedText}</span>
+                    </div>
                     <div className="flex items-start gap-2">
                       <span className="font-mono text-muted-foreground w-16">Tokens:</span>
                       <span className="font-mono">{JSON.stringify(nlpDetails.tokens)}</span>
@@ -440,7 +443,7 @@ export function VirtualCFODashboard({
                     <div className="flex items-start gap-2">
                       <span className="font-mono text-muted-foreground w-16">Hasil:</span>
                       <span className="font-mono text-emerald-600 dark:text-emerald-400">
-                        Stok={nlpDetails.kondisiStok}, Ekspansi={String(nlpDetails.rencanaEkspansi)}
+                        Stok={nlpDetails.kondisiStok}, Eksp={String(nlpDetails.rencanaEkspansi)}, Piutang={String(nlpDetails.masalahPiutang)}, Saing={String(nlpDetails.persainganPasar)}, SDM={String(nlpDetails.masalahSDM)}
                       </span>
                     </div>
                   </div>

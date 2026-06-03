@@ -27,6 +27,9 @@ export async function POST(req: Request) {
     // Untuk demo UMKM, kita set default aman.
     const kondisiStok = nlpResult.kondisiStok !== "unknown" ? nlpResult.kondisiStok : "slow";
     const rencanaEkspansi = nlpResult.rencanaEkspansi !== "unknown" ? nlpResult.rencanaEkspansi : false;
+    const masalahPiutang = nlpResult.masalahPiutang !== "unknown" ? nlpResult.masalahPiutang : false;
+    const persainganPasar = nlpResult.persainganPasar !== "unknown" ? nlpResult.persainganPasar : "aman";
+    const masalahSDM = nlpResult.masalahSDM !== "unknown" ? nlpResult.masalahSDM : false;
 
     const payload: CFOPayload = {
       totalKas: Number(totalKas),
@@ -34,6 +37,9 @@ export async function POST(req: Request) {
       trendLaba: trendLaba as "naik" | "turun",
       kondisiStok: kondisiStok,
       rencanaEkspansi: rencanaEkspansi,
+      masalahPiutang: masalahPiutang as boolean,
+      persainganPasar: persainganPasar as "ketat" | "aman",
+      masalahSDM: masalahSDM as boolean
     };
 
     // 3. Jalankan Expert System Rule Engine (Forward Chaining)
@@ -47,7 +53,10 @@ export async function POST(req: Request) {
         diagnosis: diagnosis,
         extractedFacts: {
           kondisiStok,
-          rencanaEkspansi
+          rencanaEkspansi,
+          masalahPiutang,
+          persainganPasar,
+          masalahSDM
         }
       },
       { status: 200 }

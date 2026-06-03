@@ -20,6 +20,9 @@ export type CFOPayload = {
   // Fakta Kualitatif (Input Manajer)
   kondisiStok: "slow" | "fast"; // Perputaran stok
   rencanaEkspansi: boolean;     // Ada rencana ekspansi
+  masalahPiutang: boolean;
+  persainganPasar: "ketat" | "aman";
+  masalahSDM: boolean;
 };
 
 // ----------------------------------------------------------------
@@ -53,7 +56,7 @@ export type CFODiagnosis = {
 };
 
 // ----------------------------------------------------------------
-// Peta Fakta — derivasi dari payload ke boolean (F1–F8)
+// Peta Fakta — derivasi dari payload ke boolean (F1–F11)
 // ----------------------------------------------------------------
 type Facts = {
   F1: boolean; // Kas < Hutang
@@ -64,6 +67,9 @@ type Facts = {
   F6: boolean; // Stok Cepat Habis (Fast Moving)
   F7: boolean; // Ada Rencana Ekspansi
   F8: boolean; // Tidak Ada Rencana Ekspansi
+  F9: boolean; // Masalah Piutang (SAK EMKM Aset Keuangan)
+  F10: boolean; // Persaingan Ketat (SAK EMKM Pendapatan)
+  F11: boolean; // Masalah SDM (SAK EMKM Beban)
 };
 
 function deriveFacts(payload: CFOPayload): Facts {
@@ -76,6 +82,9 @@ function deriveFacts(payload: CFOPayload): Facts {
     F6: payload.kondisiStok === "fast",
     F7: payload.rencanaEkspansi === true,
     F8: payload.rencanaEkspansi === false,
+    F9: payload.masalahPiutang === true,
+    F10: payload.persainganPasar === "ketat",
+    F11: payload.masalahSDM === true,
   };
 }
 
@@ -116,15 +125,28 @@ function diagnoseLiquidityStock(f: Facts): {
     };
   }
 
-  // Rule 4: IF F2 AND F6 AND F7 → SIAP EKSPANSI (cek dulu sebelum Sehat & Stabil)
+  // Rule Baru (NLP - SAK EMKM Bab 9): IF Kas Aman TAPI Piutang Macet → WASPADA
+  if (f.F2 && f.F9) {
+    return {
+      status: "WASPADA",
+      label: "WASPADA — Kolektibilitas Piutang",
+      description:
+        "Kas saat ini aman, namun Anda melaporkan adanya masalah piutang/kasbon macet (SAK EMKM Bab 9: Penurunan Nilai Aset Keuangan). Jika dibiarkan, arus kas riil Anda bisa tersendat.",
+      recommendation:
+        "Segera lakukan penagihan agresif (Follow-up Piutang). Pertimbangkan untuk menghentikan sementara fasilitas kasbon bagi pelanggan yang menunggak.",
+      triggeredFacts: ["F2 (Kas >= Hutang)", "F9 (Masalah Piutang)"],
+    };
+  }
+
+  // Rule 4: IF F2 AND F6 AND F7 → SIAP EKSPANSI
   if (f.F2 && f.F6 && f.F7) {
     return {
       status: "EKSPANSI",
       label: "SIAP EKSPANSI",
       description:
-        "Kondisi keuangan sangat baik: kas melebihi hutang, stok berputar cepat, dan Anda sudah merencanakan ekspansi. Semua indikator mendukung pertumbuhan.",
+        "Kondisi keuangan sangat baik: kas melebihi hutang, stok berputar cepat, dan Anda merencanakan ekspansi. Semua indikator mendukung pertumbuhan.",
       recommendation:
-        "Keuangan Mendukung. Aman untuk mengajukan Kredit KUR atau membeli aset baru. Pastikan rencana ekspansi sudah tertulis dengan proyeksi balik modal yang realistis.",
+        "Aman untuk mengajukan Kredit atau membeli aset baru. Pastikan rencana ekspansi sudah tertulis dengan proyeksi balik modal yang realistis.",
       triggeredFacts: [
         "F2 (Kas >= Hutang)",
         "F6 (Stok Fast Moving)",
@@ -141,7 +163,7 @@ function diagnoseLiquidityStock(f: Facts): {
       description:
         "Kondisi keuangan toko baik dan stabil. Kas melebihi hutang, stok berputar cepat, dan tidak ada rencana pengeluaran besar. Pertahankan kondisi ini.",
       recommendation:
-        "Pertahankan arus kas dan disiplin keuangan yang ada. Alokasikan sebagian surplus ke Dana Darurat Usaha (minimal 3 bulan biaya operasional). Mulai pertimbangkan investasi jangka panjang.",
+        "Alokasikan sebagian surplus ke Dana Darurat Usaha (minimal 3 bulan biaya operasional). Mulai pertimbangkan investasi jangka panjang.",
       triggeredFacts: [
         "F2 (Kas >= Hutang)",
         "F6 (Stok Fast Moving)",
@@ -150,7 +172,7 @@ function diagnoseLiquidityStock(f: Facts): {
     };
   }
 
-  // Catch-all: kondisi tidak terdefinisi (edge case)
+  // Catch-all
   return {
     status: "WASPADA",
     label: "PERLU EVALUASI",
@@ -170,27 +192,56 @@ function diagnoseProfitability(f: Facts): {
   label: string;
   recommendation: string;
 } {
+  // Rule Baru (NLP - SAK EMKM Beban/SDM): Laba Turun + Masalah Karyawan
+  if (f.F3 && f.F11) {
+    return {
+      status: "INEFISIENSI",
+      label: "Profitabilitas Turun & Isu SDM",
+      recommendation:
+        "Laba sedang turun dan Anda mengeluhkan masalah Karyawan. Menurut SAK EMKM, Beban Karyawan yang tinggi namun tidak produktif adalah pemborosan. Segera perbaiki manajemen SDM Anda.",
+    };
+  }
+
+  // Rule Baru (NLP - SAK EMKM Pendapatan): Laba Turun + Persaingan Ketat
+  if (f.F3 && f.F10) {
+    return {
+      status: "INEFISIENSI",
+      label: "Profitabilitas Turun & Persaingan Ketat",
+      recommendation:
+        "Laba turun diduga kuat karena persaingan ketat (SAK EMKM Bab 14: Pendapatan tergerus). Pertimbangkan Inovasi Produk atau peliharalah pelanggan loyal Anda, jangan sekadar ikut perang harga.",
+    };
+  }
+
   // Rule 5: IF F1 AND F3 → INEFISIENSI
   if (f.F1 && f.F3) {
     return {
       status: "INEFISIENSI",
       label: "Profitabilitas: Inefisiensi Terdeteksi",
       recommendation:
-        "Audit Pengeluaran Kasir segera. Tekan beban habis pakai yang tidak esensial. Review harga pokok dan margin produk — ada kemungkinan menjual di bawah harga modal.",
+        "Audit Pengeluaran Kasir segera. Tekan beban habis pakai yang tidak esensial. Review harga pokok dan margin produk.",
     };
   }
 
   // Rule 6: IF F2 AND F4 → PROFIT OPTIMAL
   if (f.F2 && f.F4) {
+    // Tambahan pemanis NLP: jika laba optimal tapi saingan ketat
+    if (f.F10) {
+      return {
+        status: "PROFIT_OPTIMAL",
+        label: "Profit Optimal (Di Tengah Persaingan)",
+        recommendation:
+          "Hebat! Laba Anda naik meskipun persaingan ketat. Pertahankan keunggulan kompetitif (Competitive Advantage) Anda.",
+      };
+    }
     return {
       status: "PROFIT_OPTIMAL",
       label: "Profitabilitas: Profit Optimal",
       recommendation:
-        "Pertahankan efisiensi biaya operasional yang ada. Fokuskan energi untuk meningkatkan skala penjualan (bukan hanya margin) agar profit absolut tumbuh signifikan.",
+        "Pertahankan efisiensi biaya operasional yang ada. Fokuskan energi untuk meningkatkan skala penjualan.",
     };
   }
 
-  // Netral: tidak ada sinyal kuat
+  // Netral
   return {
     status: "NETRAL",
     label: "Profitabilitas: Data Netral",
